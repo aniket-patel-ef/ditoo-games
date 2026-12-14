@@ -4,10 +4,12 @@ import socket
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 from ditoo.protocol import ACK_ANIMATION, animation_packets
 
 DEVICE_NAMES = ("Ditoo", "Divoom", "Pixoo", "Timoo", "Tivoo")
+SAVED_ADDRESS = Path.home() / ".ditoo-games-address"
 
 if sys.platform == "darwin":
     import objc
@@ -152,20 +154,42 @@ def add_arguments(parser):
     parser.add_argument("--channel", type=int, default=1, help="RFCOMM channel (default 1)")
 
 
+def _remembered_address():
+    """Where paired devices can't be listed (Windows), ask for the address once and keep it."""
+    if SAVED_ADDRESS.exists():
+        return SAVED_ADDRESS.read_text().strip() or None
+    if not (sys.stdin and sys.stdin.isatty()):
+        return None
+    address = input("No paired Ditoo found. Type its Bluetooth address (like 11:22:33:44:55:66), "
+                    "or press Enter to play without it: ").strip()
+    if address:
+        SAVED_ADDRESS.write_text(address + "\n")
+    return address or None
+
+
 def connect(args):
+    """A Ditoo to draw on; without a connection it draws nothing and the games carry on in the window."""
     if args.mac.lower() == "none":
         return Ditoo()
     address, name = args.mac, ""
     if args.mac.lower() == "auto":
         matches = [(a, n) for a, n in _paired_devices() if any(key in n for key in DEVICE_NAMES)]
-        if not matches:
-            sys.exit("No paired Ditoo found. Pair it over Bluetooth first, or pass --mac with its address.")
-        address, name = matches[0]
+        if matches:
+            address, name = matches[0]
+        else:
+            address = _remembered_address()
+            if not address:
+                print("No paired Ditoo found; playing in the window only. Pair it over Bluetooth, "
+                      "or pass --mac with its address.")
+                return Ditoo()
     print(f"Connecting to {name or address} on RFCOMM channel {args.channel} ...")
     try:
         link = _Link(address, args.channel)
     except OSError as e:
-        sys.exit(f"Could not connect to the Ditoo ({e}). Check it is on and connected, the Divoom phone app "
-                 "is not connected to it, and this terminal has Bluetooth access.")
+        print(f"Could not connect to the Ditoo ({e}); playing in the window only. Check it is on and connected, "
+              "the Divoom phone app is not connected to it, and this app has Bluetooth access.")
+        if SAVED_ADDRESS.exists():
+            print(f"The address came from {SAVED_ADDRESS}; delete that file to type another.")
+        return Ditoo()
     print("Connected.")
     return Ditoo(link)

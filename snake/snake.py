@@ -7,7 +7,7 @@ import time
 import pygame
 
 from ditoo import device
-from ditoo.screen import SIZE, Screen, blank, number_pixels
+from ditoo.screen import SIZE, Screen, art, blank, number_pixels
 
 COUNTDOWN = 3
 
@@ -77,50 +77,77 @@ class Snake:
         return px
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description="Snake on a Divoom Ditoo")
-    device.add_arguments(parser)
-    args = parser.parse_args(argv)
-    screen = Screen(device.connect(args))
+ICON = [
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "..........BH.F..",
+    "..........B.....",
+    "...BBBBB..B.....",
+    "...B...B..B.....",
+    "...B...BBBB.....",
+    "...B............",
+    "...B............",
+    "................",
+    "................",
+    "................",
+    "................",
+]
 
+
+def icon():
+    return art(ICON, {"B": BODY, "H": HEAD, "F": FOOD})
+
+
+def play(screen):
+    """Play until Esc/Q (returns False) or the window is closed (returns True)."""
     game = Snake()
     paused = False
     next_step = game.starts_at
     over_at = None
-    try:
-        while True:
-            for event in pygame.event.get():
-                if event.type == pygame.QUIT:
-                    return
-                if event.type != pygame.KEYDOWN:
-                    continue
-                if event.key in (pygame.K_ESCAPE, pygame.K_q):
-                    return
-                if game.dead or game.won:
-                    if event.key in (pygame.K_SPACE, pygame.K_RETURN):
-                        game, over_at, paused = Snake(), None, False
-                        next_step = game.starts_at
-                elif event.key == pygame.K_p:
-                    paused = not paused
-                elif event.key in KEYS:
-                    game.steer(KEYS[event.key])
+    while True:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                return True
+            if event.type != pygame.KEYDOWN:
+                continue
+            if event.key in (pygame.K_ESCAPE, pygame.K_q):
+                return False
+            if game.dead or game.won:
+                if event.key in (pygame.K_SPACE, pygame.K_RETURN):
+                    game, over_at, paused = Snake(), None, False
+                    next_step = game.starts_at
+            elif event.key == pygame.K_p:
+                paused = not paused
+            elif event.key in KEYS:
+                game.steer(KEYS[event.key])
 
-            now = time.monotonic()
-            if now < game.starts_at:
-                px, caption = number_pixels(math.ceil(game.starts_at - now), HEAD), "Snake - get ready"
+        now = time.monotonic()
+        if now < game.starts_at:
+            px, caption = number_pixels(math.ceil(game.starts_at - now), HEAD), "Snake - get ready"
+        else:
+            if not (paused or game.dead or game.won) and now >= next_step:
+                game.step()
+                next_step = now + 1 / game.speed
+            if game.dead or game.won:
+                over_at = over_at or now
+                elapsed = now - over_at
+                px = game.pixels(flash=int(elapsed * 5) % 2 == 0) if elapsed < 1.2 else number_pixels(game.score, SCORE)
+                state = "you win!" if game.won else "game over"
+                caption = f"Snake - {state}, score {game.score} - Space to restart"
             else:
-                if not (paused or game.dead or game.won) and now >= next_step:
-                    game.step()
-                    next_step = now + 1 / game.speed
-                if game.dead or game.won:
-                    over_at = over_at or now
-                    elapsed = now - over_at
-                    px = game.pixels(flash=int(elapsed * 5) % 2 == 0) if elapsed < 1.2 else number_pixels(game.score, SCORE)
-                    state = "you win!" if game.won else "game over"
-                    caption = f"Snake - {state}, score {game.score} - Space to restart"
-                else:
-                    px = game.pixels()
-                    caption = f"Snake - score {game.score}" + (" - paused (P)" if paused else "")
-            screen.present(px, caption)
+                px = game.pixels()
+                caption = f"Snake - score {game.score}" + (" - paused (P)" if paused else "")
+        screen.present(px, caption)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Snake on a Divoom Ditoo")
+    device.add_arguments(parser)
+    screen = Screen(device.connect(parser.parse_args(argv)))
+    try:
+        play(screen)
     finally:
         screen.close()

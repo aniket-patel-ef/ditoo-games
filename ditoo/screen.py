@@ -20,6 +20,11 @@ def flat(px):
     return [c for row in px for c in row]
 
 
+def art(rows, colors):
+    """16 strings of 16 characters to pixels; characters missing from colors are background."""
+    return [[colors.get(ch, BG) for ch in row] for row in rows]
+
+
 def number_pixels(value, color):
     """value (0-9999) centred in a 3x5 font."""
     px = blank()
@@ -44,6 +49,8 @@ class Screen:
         self.caption = None
 
     def present(self, px, caption):
+        if not self.device.link:
+            caption += "  [Ditoo not connected]"
         if caption != self.caption:
             pygame.display.set_caption(caption)
             self.caption = caption

@@ -7,7 +7,7 @@ import time
 import pygame
 
 from ditoo import device
-from ditoo.screen import SIZE, Screen, blank, number_pixels
+from ditoo.screen import SIZE, Screen, art, blank, number_pixels
 
 WIDTH, HEIGHT = 10, SIZE
 COUNTDOWN = 3
@@ -210,66 +210,93 @@ def act(game, action):
     return False
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description="Falling blocks on a Divoom Ditoo")
-    device.add_arguments(parser)
-    args = parser.parse_args(argv)
-    screen = Screen(device.connect(args))
+ICON = [
+    "................",
+    "................",
+    "......TTT.......",
+    ".......T........",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
+    "...I.......OO...",
+    "...I.JJJ...OO...",
+    "...I...JSS.LLL..",
+    "...IZZ.SS..L....",
+    ".....ZZ.........",
+]
 
+
+def icon():
+    return art(ICON, COLORS)
+
+
+def play(screen):
+    """Play until Esc/Q (returns False) or the window is closed (returns True)."""
     game = Blocks()
     paused = False
     next_fall = game.starts_at + game.gravity
     over_at = None
     held = {}
-    try:
-        while True:
-            now = time.monotonic()
-            playing = now >= game.starts_at and not (paused or game.over)
-            for event in pygame.event.get():
-                if event.type == pygame.QUIT:
-                    return
-                if event.type == pygame.KEYUP:
-                    held.pop(ACTIONS.get(event.key), None)
-                    continue
-                if event.type != pygame.KEYDOWN:
-                    continue
-                if event.key in (pygame.K_ESCAPE, pygame.K_q):
-                    return
-                if game.over:
-                    if event.key in (pygame.K_RETURN, pygame.K_SPACE) and over_at and now - over_at > 1:
-                        game, over_at, paused, held = Blocks(), None, False, {}
-                        next_fall = game.starts_at + game.gravity
-                elif event.key == pygame.K_p:
-                    paused = not paused
-                elif playing and event.key in ACTIONS:
-                    action = ACTIONS[event.key]
+    while True:
+        now = time.monotonic()
+        playing = now >= game.starts_at and not (paused or game.over)
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                return True
+            if event.type == pygame.KEYUP:
+                held.pop(ACTIONS.get(event.key), None)
+                continue
+            if event.type != pygame.KEYDOWN:
+                continue
+            if event.key in (pygame.K_ESCAPE, pygame.K_q):
+                return False
+            if game.over:
+                if event.key in (pygame.K_RETURN, pygame.K_SPACE) and over_at and now - over_at > 1:
+                    game, over_at, paused, held = Blocks(), None, False, {}
+                    next_fall = game.starts_at + game.gravity
+            elif event.key == pygame.K_p:
+                paused = not paused
+            elif playing and event.key in ACTIONS:
+                action = ACTIONS[event.key]
+                if act(game, action):
+                    next_fall = now + game.gravity
+                if action in REPEATING:
+                    held[action] = now + REPEAT_DELAY
+
+        if playing:
+            for action, at in list(held.items()):
+                if now >= at:
                     if act(game, action):
                         next_fall = now + game.gravity
-                    if action in REPEATING:
-                        held[action] = now + REPEAT_DELAY
+                    held[action] = now + REPEAT_RATE
+            game.update(now)
+            if now >= next_fall:
+                game.fall()
+                next_fall = now + game.gravity
 
-            if playing:
-                for action, at in list(held.items()):
-                    if now >= at:
-                        if act(game, action):
-                            next_fall = now + game.gravity
-                        held[action] = now + REPEAT_RATE
-                game.update(now)
-                if now >= next_fall:
-                    game.fall()
-                    next_fall = now + game.gravity
+        if now < game.starts_at:
+            px, caption = number_pixels(math.ceil(game.starts_at - now), READY), "Blocks - get ready"
+        elif game.over:
+            over_at = over_at or now
+            elapsed = now - over_at
+            px = game.pixels(flash=int(elapsed * 5) % 2 == 0) if elapsed < 1.2 else number_pixels(game.score, SCORE)
+            caption = f"Blocks - game over, score {game.score}, lines {game.lines} - Enter to restart"
+        else:
+            px = game.pixels()
+            caption = (f"Blocks - score {game.score}  lines {game.lines}  level {game.level}"
+                       + (" - paused (P)" if paused else ""))
+        screen.present(px, caption)
 
-            if now < game.starts_at:
-                px, caption = number_pixels(math.ceil(game.starts_at - now), READY), "Blocks - get ready"
-            elif game.over:
-                over_at = over_at or now
-                elapsed = now - over_at
-                px = game.pixels(flash=int(elapsed * 5) % 2 == 0) if elapsed < 1.2 else number_pixels(game.score, SCORE)
-                caption = f"Blocks - game over, score {game.score}, lines {game.lines} - Enter to restart"
-            else:
-                px = game.pixels()
-                caption = (f"Blocks - score {game.score}  lines {game.lines}  level {game.level}"
-                           + (" - paused (P)" if paused else ""))
-            screen.present(px, caption)
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Falling blocks on a Divoom Ditoo")
+    device.add_arguments(parser)
+    screen = Screen(device.connect(parser.parse_args(argv)))
+    try:
+        play(screen)
     finally:
         screen.close()
