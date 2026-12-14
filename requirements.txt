@@ -1,0 +1,2 @@
+pygame-ce>=2.5
+pyobjc-framework-IOBluetooth>=10; sys_platform == "darwin"
