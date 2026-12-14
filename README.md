@@ -101,3 +101,7 @@ Protocol references: [hass-divoom](https://github.com/d03n3rfr1tz3/hass-divoom) 
 ## Releasing
 
 Pushing a tag like `v0.2.0` makes GitHub Actions test the code, build the three apps with PyInstaller (`ditoo-games.spec`) and attach them to a release of that tag. To build the app for your own computer: `.venv/bin/pip install pyinstaller && .venv/bin/python -m PyInstaller ditoo-games.spec`; it lands in `dist/`.
+
+## License
+
+[MIT](LICENSE)
